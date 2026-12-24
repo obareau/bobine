@@ -2,7 +2,7 @@
 
 Un magnéto à bande qui joue les radios du monde. App macOS native (Swift, macOS 12.3 et plus, Apple Silicon et Intel).
 
-![Bobine en action : le son se coupe, la bande tourne toujours, et l'enregistrement part 2 minutes plus tôt](docs/bobine.gif)
+![Bobine : on choisit un genre, SomaFM se feuillette page après page, le son se coupe pendant que la bande tourne, l'enregistrement part 2 minutes plus tôt et se réécoute sur l'étagère](docs/bobine.gif)
 
 - **COUPER LE SON** : la grosse touche. La radio et la bande continuent de tourner.
 - **REC** : enregistre en remontant jusqu'à 2 minutes avant l'appui. Le repère orange de la bande règle ce recul.
