@@ -59,6 +59,10 @@ enum SelfTest {
         check("une radio en plusieurs qualités compte une fois", Directory.merge(twins).map(\.name) == ["Groove (128k MP3)", "FIP (Paris)", "FIP (Lyon)"] && twins[0].short == "Groove")
         let sj = Data(#"{"channels":[{"id":"a1","title":"Un","listeners":"3"},{"id":"b","title":"SomaFM Live","listeners":"20"},{"id":"../x","title":"Non"}]}"#.utf8)
         check("liste SomaFM lue et triée", Directory.parseSoma(sj)?.map(\.name) == ["SomaFM Live", "SomaFM Un"])
+        let spare = FileManager.default.temporaryDirectory.appendingPathComponent("bobine-\(UUID().uuidString).json"); defer { try? FileManager.default.removeItem(at: spare) }
+        let odd = Data("{\"channels\":[{\"id\":\"a\",\"title\":\"Un\",\"lastPlaying\":\"x\u{01}\ty\"}]}".utf8)
+        check("titre SomaFM mal formé : la liste se lit quand même", Directory.latest(odd, spare: spare)?.map(\.name) == ["SomaFM Un"])
+        check("liste SomaFM illisible ou absente : la dernière bonne sert", [Data("{cassé".utf8), nil].allSatisfy { Directory.latest($0, spare: spare)?.count == 1 } && Directory.latest(nil, spare: nil) == nil)
         check("accents retirés", String(Segments.clean("Élan — Où ça ?")) == "ELAN - OU CA ?")
         check("autres écritures transcrites", !Segments.clean("Радио Маяк").allSatisfy { $0 == " " } && Segments.clean("Радио").count == 5)
         let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ012346789"), m = letters.map { Segments.masks[$0]! }

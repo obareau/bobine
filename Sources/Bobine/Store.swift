@@ -49,6 +49,7 @@ final class Store: ObservableObject {
         plug(); Device.watch { [weak self] in self?.plug() }
         let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.watchRecording() }; RunLoop.main.add(t, forMode: .common); clock = t
         shelfOpen = prefs.bool(forKey: "etagere"); refresh()
+        Directory.spare = support.appendingPathComponent("somafm.json")
         find()
     }
     private func load<T: Decodable>(_ n: String) -> T? { (try? Data(contentsOf: support.appendingPathComponent(n))).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }

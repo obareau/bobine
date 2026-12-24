@@ -53,10 +53,19 @@ enum Directory {
 
     /// La liste officielle de SomaFM, les chaînes les plus écoutées d'abord.
     private static func soma(_ only: [String], _ done: @escaping ([Station]?) -> Void) {
-        get(URL(string: "https://somafm.com/channels.json")!) { d in done(d.flatMap(parseSoma).map { l in only.isEmpty ? l : only.compactMap { id in l.first { $0.id == "soma:" + id } } }) }
+        get(URL(string: "https://somafm.com/channels.json")!) { d in done(latest(d, spare: spare).map { l in only.isEmpty ? l : only.compactMap { id in l.first { $0.id == "soma:" + id } } }) }
+    }
+    /// Où garder la dernière bonne liste de SomaFM.
+    static var spare: URL?
+    /// La liste reçue si elle se lit (on la garde), sinon la dernière bonne.
+    static func latest(_ d: Data?, spare: URL?) -> [Station]? {
+        if let d, let l = parseSoma(d), !l.isEmpty { if let spare { try? d.write(to: spare, options: .atomic) }; return l }
+        return spare.flatMap { try? Data(contentsOf: $0) }.flatMap(parseSoma)
     }
     static func parseSoma(_ d: Data) -> [Station]? {
-        guard let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let a = j["channels"] as? [[String: Any]] else { return nil }
+        // Un titre de morceau contient parfois une tabulation ou un autre caractère de contrôle, interdit en JSON.
+        let clean = Data(d.map { $0 < 32 ? 32 : $0 })
+        guard let j = try? JSONSerialization.jsonObject(with: clean) as? [String: Any], let a = j["channels"] as? [[String: Any]] else { return nil }
         func ears(_ c: [String: Any]) -> Int { (c["listeners"] as? Int) ?? Int(c["listeners"] as? String ?? "") ?? 0 }
         return a.sorted { ears($0) > ears($1) }.compactMap { c in
             guard let id = c["id"] as? String, !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }), let t = c["title"] as? String else { return nil }

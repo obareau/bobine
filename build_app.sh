@@ -7,7 +7,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD="$HERE/build"
 APP="$BUILD/Bobine.app"
-VERSION="1.2.0"
+VERSION="1.2.1"
 
 echo "▸ compilation release (arm64 + x86_64)"
 # Deux compilations puis lipo : pour viser macOS 12, Swift lie une bibliothèque
