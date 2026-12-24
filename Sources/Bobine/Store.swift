@@ -26,7 +26,7 @@ final class Store: ObservableObject {
     @Published private(set) var starry = false
     @Published var muted = false { didSet { output.muted = muted } }
     @Published var volume = 0.8 { didSet { output.volume = Float(volume); prefs.set(volume, forKey: "volume") } }
-    @Published var shelf = 0 { didSet { prefs.set(shelf, forKey: "genre") } }
+    @Published var shelf = 0 { didSet { prefs.set(Directory.genres[shelf].0, forKey: "genreNom") } }
     @Published var land = 0 { didSet { prefs.set(land, forKey: "pays") } }
     @Published var words = ""
     /// De combien l'enregistrement remonte ; réglé par le repère de la bande.
@@ -43,7 +43,7 @@ final class Store: ObservableObject {
         stars = load("favoris.json") ?? []; station = load("station.json")
         if prefs.object(forKey: "volume") != nil { volume = min(1, max(0, prefs.double(forKey: "volume"))) }
         if prefs.object(forKey: "recul") != nil { back = min(Tape.memory, max(5, prefs.double(forKey: "recul"))) }
-        shelf = min(max(0, prefs.integer(forKey: "genre")), Directory.genres.count - 1); land = min(max(0, prefs.integer(forKey: "pays")), Directory.countries.count - 1)
+        let kept = prefs.string(forKey: "genreNom") ?? "Ambient"; shelf = Directory.genres.firstIndex { $0.0 == kept } ?? 0; land = min(max(0, prefs.integer(forKey: "pays")), Directory.countries.count - 1)
         output.volume = Float(volume)
         output.start(silent: ProcessInfo.processInfo.environment["BOBINE_MUTE"] != nil)
         plug(); Device.watch { [weak self] in self?.plug() }
@@ -85,14 +85,23 @@ final class Store: ObservableObject {
     func find() {
         search += 1; let k = search, w = words.trimmingCharacters(in: .whitespaces)
         starry = false; stations = []; current = nil; dialNote = "recherche des stations…"
-        Directory.radios(tag: w.isEmpty ? Directory.genres[shelf].1 : "", country: Directory.countries[land].1, text: w) { [weak self] l in DispatchQueue.main.async {
+        let country = Directory.countries[land].1, take: ([Station]?) -> Void = { [weak self] l in DispatchQueue.main.async {
             guard let self, k == self.search else { return }
             self.dialNote = l == nil ? "annuaire injoignable · vérifie la connexion" : "aucune station pour ce choix"
             self.show(l ?? [])
         } }
+        if w.isEmpty, !Directory.genres[shelf].1.isEmpty { Directory.genre(Directory.genres[shelf].1, country: country, done: take) } else { Directory.radios(tag: "", country: country, text: w, done: take) }
     }
-    private func show(_ l: [Station]) { stations = l; current = l.firstIndex { $0.id == station?.id }; if let c = current { needleGoal = Draw.spot(c, l.count) } }
-    func showStars() { search += 1; starry = true; dialNote = "aucun favori · ☆ garde la station écoutée"; show(Array(stars.prefix(Directory.page))) }
+    private var pool: [Station] = []
+    @Published private(set) var page = 0
+    var pages: Int { max(1, (pool.count + Directory.page - 1) / Directory.page) }
+    /// Une longue liste se range en pages de 24 ; on ouvre celle de la station écoutée.
+    private func show(_ l: [Station]) { pool = l; turn(to: (l.firstIndex { $0.id == station?.id } ?? 0) / Directory.page) }
+    func turn(to p: Int) {
+        page = (p + pages) % pages; stations = Array(pool.dropFirst(page * Directory.page).prefix(Directory.page))
+        current = stations.firstIndex { $0.id == station?.id }; if let c = current { needleGoal = Draw.spot(c, stations.count) }
+    }
+    func showStars() { search += 1; starry = true; dialNote = "aucun favori · ☆ garde la station écoutée"; show(stars) }
     var starred: Bool { stars.contains { $0.id == station?.id } }
     func star() { guard let s = station else { return }; if starred { stars.removeAll { $0.id == s.id } } else { stars.insert(s, at: 0) }; if starry { showStars() } }
 
@@ -125,7 +134,11 @@ final class Store: ObservableObject {
         ticket += 1; stream?.stop(); stream = nil; tape.retune(); on = false; onAir = false; song = ""
         if recorder != nil { record() }
     }
-    func move(_ d: Int) { guard !stations.isEmpty else { return }; tune(((current ?? (d > 0 ? -1 : 0)) + d + stations.count) % stations.count) }
+    func move(_ d: Int) {
+        guard !stations.isEmpty else { return }
+        let i = (current ?? (d > 0 ? -1 : stations.count)) + d
+        if stations.indices.contains(i) { tune(i) } else { turn(to: page + d); tune(d > 0 ? 0 : stations.count - 1) }
+    }
     /// La grosse touche : lance la radio, puis coupe et rend le son.
     func big() { if on || playing != nil { muted.toggle() } else { muted = false; retries = 0; play() } }
 

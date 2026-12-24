@@ -129,10 +129,12 @@ enum Draw {
     static func glass(_ r: CGRect, _ stations: [Station], current: Int?, note: String, stars: Set<String>) {
         for k in 0...120 { let x = r.width * CGFloat(k) / 120; line(Ink.c(0xE8E4DC, k % 10 == 0 ? 0.7 : 0.28), CGPoint(x: x, y: 0), CGPoint(x: x, y: k % 10 == 0 ? 9 : 5)) }
         if stations.isEmpty { let t = Ink.text(note, 11, Ink.c(0xE8E4DC, 0.8)); t.draw(at: CGPoint(x: r.midX - t.size().width / 2, y: r.midY - 7)); return }
+        // Sur une page entière de SomaFM, le préfixe ne sert à rien.
+        let soma = stations.allSatisfy { $0.name.hasPrefix("SomaFM ") }
         for (i, s) in stations.enumerated() {
             let b = label(i, stations.count, r.size), on = i == current
             line(on ? Ink.orange : Ink.c(0xE8E4DC, 0.22), CGPoint(x: b.minX, y: 9), CGPoint(x: b.minX, y: b.maxY - 4))
-            var name = (stars.contains(s.id) ? "★" : "") + s.name, t = Ink.text(name, 10, on ? Ink.orange : Ink.c(0xE8E4DC, 0.88), bold: on)
+            var name = (stars.contains(s.id) ? "★" : "") + (soma ? String(s.name.dropFirst(7)) : s.name), t = Ink.text(name, 10, on ? Ink.orange : Ink.c(0xE8E4DC, 0.88), bold: on)
             while t.size().width > b.width - 9, name.count > 1 { name.removeLast(); t = Ink.text(name, 10, on ? Ink.orange : Ink.c(0xE8E4DC, 0.88), bold: on) }
             t.draw(at: CGPoint(x: b.minX + 4, y: b.minY + 2))
         }

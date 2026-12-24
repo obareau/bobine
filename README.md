@@ -6,6 +6,7 @@ Un magnéto à bande qui joue les radios du monde. App macOS native (Swift, macO
 
 - **COUPER LE SON** : la grosse touche. La radio et la bande continuent de tourner.
 - **REC** : enregistre en remontant jusqu'à 2 minutes avant l'appui. Le repère orange de la bande règle ce recul.
+- **Genres** : SomaFM (toutes ses chaînes), ambient, dark ambient, drone, industrial, gothic, jazz, techno… Les longues listes se feuillettent par pages de 24.
 - **BANDES** : l'étagère des enregistrements. Réécouter sur le magnéto, exporter en WAV ou M4A, effacer (vers la corbeille), ou glisser une boîte vers une autre app.
 - **Afficheur** à segments : la station et le morceau défilent, le compteur donne la mémoire ou la durée enregistrée.
 
@@ -23,6 +24,6 @@ Les enregistrements vont dans `Musique/Bobine`, en WAV 24 bits. Le volume et la 
 bash build_app.sh --install
 ```
 
-`Bobine --selftest` contrôle la bande, l'enregistrement et l'afficheur. Annuaire : [Radio Browser](https://www.radio-browser.info). La radio et le cadran viennent de [Brume](https://github.com/obareau/brume). Licence MIT.
+`Bobine --selftest` contrôle la bande, l'enregistrement et l'afficheur. `--selftest-reseau` essaie les genres sur le vrai réseau. Annuaire : [Radio Browser](https://www.radio-browser.info), et la liste officielle de [SomaFM](https://somafm.com), radio sans publicité financée par ses auditeurs. La radio et le cadran viennent de [Brume](https://github.com/obareau/brume). Licence MIT.
 
 Un enregistrement reste soumis aux droits de l'œuvre diffusée.

@@ -82,9 +82,11 @@ struct ContentView: View {
             HStack(spacing: 6) {
                 PopKey(title: Directory.genres[store.shelf].0, lit: !store.starry && store.words.isEmpty, help: "Le genre") { Directory.genres.indices.map { k in (Directory.genres[k].0, k == store.shelf, { store.shelf = k; store.words = ""; store.find() }) } }
                 PopKey(title: Directory.countries[store.land].0, help: "Le pays") { Directory.countries.indices.map { k in (Directory.countries[k].0, k == store.land, { store.land = k; store.find() }) } }
+                    .disabled(!store.starry && store.words.isEmpty && Directory.genres[store.shelf].1 == "soma:")
                 Button("★ FAVORIS") { store.showStars() }.buttonStyle(KeyCap(lit: store.starry))
                 TextField("nom d'une radio", text: $store.words).textFieldStyle(.plain).font(Theme.mono(11)).padding(.horizontal, 8).frame(height: 24)
                     .background(RoundedRectangle(cornerRadius: 4).fill(Color.black)).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.dim)).onSubmit { store.find(); NSApp.keyWindow?.makeFirstResponder(nil) }
+                if store.pages > 1 { Button("\(store.page + 1)/\(store.pages) ▸") { store.turn(to: store.page + 1) }.buttonStyle(KeyCap()).help("La suite des stations") }
                 Button("↻") { store.find() }.buttonStyle(KeyCap()).help("Chercher de nouveau")
             }
             Live(fps: 12, paint: { r in

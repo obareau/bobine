@@ -55,6 +55,10 @@ enum SelfTest {
         } else { check("bande lisible", false) }
         let pz = Reel.parse("2026-12-24 20h04m36 Ambient Pill - Gimu - Weather"), pn = Reel.parse("mon morceau")
         check("nom relu : station, morceau, date", pz.0 != nil && pz.1 == "Ambient Pill" && pz.2 == "Gimu - Weather" && pn.0 == nil && pn.1 == "mon morceau")
+        let twins = ["Groove (128k MP3)", "Groove (256k AAC)", "FIP (Paris)", "FIP (Lyon)"].map { Station(id: $0, name: $0, url: "") }
+        check("une radio en plusieurs qualités compte une fois", Directory.merge(twins).map(\.name) == ["Groove (128k MP3)", "FIP (Paris)", "FIP (Lyon)"] && twins[0].short == "Groove")
+        let sj = Data(#"{"channels":[{"id":"a1","title":"Un","listeners":"3"},{"id":"b","title":"SomaFM Live","listeners":"20"},{"id":"../x","title":"Non"}]}"#.utf8)
+        check("liste SomaFM lue et triée", Directory.parseSoma(sj)?.map(\.name) == ["SomaFM Live", "SomaFM Un"])
         check("accents retirés", String(Segments.clean("Élan — Où ça ?")) == "ELAN - OU CA ?")
         check("autres écritures transcrites", !Segments.clean("Радио Маяк").allSatisfy { $0 == " " } && Segments.clean("Радио").count == 5)
         let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ012346789"), m = letters.map { Segments.masks[$0]! }
@@ -67,5 +71,26 @@ enum SelfTest {
         let name = Store.fileName("Radio 1/2: test", "AC/DC\nTitre", Date(timeIntervalSince1970: 0))
         check("nom de fichier sûr : \(name)", !name.contains("/") && !name.contains(":") && !name.contains("\n") && name.hasSuffix(".wav"))
         print(bad == 0 ? "Tout est bon." : "\(bad) échec(s)."); return bad == 0 ? 0 : 1
+    }
+
+    /// Chaque genre sur le vrai annuaire, puis quelques stations écoutées pour de bon.
+    static func network() -> Int32 {
+        var bad = 0
+        for (name, q) in Directory.genres where !q.isEmpty {
+            var l: [Station]?, back = false
+            Directory.genre(q, country: "") { r in DispatchQueue.main.async { l = r; back = true } }
+            let end = Date().addingTimeInterval(60); while !back, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            print(l?.isEmpty == false ? "✓" : "✗", name, l?.count ?? 0); if l?.isEmpty != false { bad += 1 }
+            guard ["SomaFM", "Dark ambient", "Industrial", "Gothic"].contains(name), let l else { continue }
+            for s in l.prefix(8) {
+                let t = Tape(); var ok = false, why = "trop long"
+                guard let u = URL(string: s.url) else { continue }
+                let st = RadioStream(u, tape: t, report: { x in if case .failed(let w) = x { DispatchQueue.main.async { why = w } } }, title: { _ in })
+                let a = buf(512), b = buf(512), stop = Date().addingTimeInterval(12)
+                while !ok, Date() < stop, why == "trop long" { t.pull(a, b, 512); ok = t.heard > 0.5; RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+                st.stop(); a.deallocate(); b.deallocate(); print("   ", ok ? "♪" : "— \(why)", s.short)
+            }
+        }
+        return bad == 0 ? 0 : 1
     }
 }
