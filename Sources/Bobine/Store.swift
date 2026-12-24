@@ -1,0 +1,170 @@
+import AppKit
+import SwiftUI
+
+final class Store: ObservableObject {
+    static let shared = Store()
+    let tape = Tape(), lcd = LCD()
+    private(set) var output: Output!
+    private let support: URL, music: URL, prefs = UserDefaults.standard
+    private var stream: RadioStream?, ticket = 0, search = 0, retries = 0, clock: Timer?, awake: NSObjectProtocol?
+
+    @Published private(set) var stations: [Station] = []
+    @Published private(set) var current: Int?
+    @Published private(set) var station: Station? { didSet { save(station, "station.json") } }
+    @Published private(set) var stars: [Station] = [] { didSet { save(stars, "favoris.json") } }
+    @Published private(set) var on = false            // la radio est demandée
+    @Published private(set) var onAir = false         // elle donne du son
+    @Published private(set) var recorder: Recorder?
+    @Published private(set) var last: URL?
+    @Published private(set) var dialNote = "recherche…"
+    @Published private(set) var starry = false
+    @Published var muted = false { didSet { output.muted = muted } }
+    @Published var volume = 0.8 { didSet { output.volume = Float(volume); prefs.set(volume, forKey: "volume") } }
+    @Published var shelf = 0 { didSet { prefs.set(shelf, forKey: "genre") } }
+    @Published var land = 0 { didSet { prefs.set(land, forKey: "pays") } }
+    @Published var words = ""
+    /// De combien l'enregistrement remonte ; réglé par le repère de la bande.
+    var back = Tape.memory { didSet { prefs.set(back, forKey: "recul") } }
+    private(set) var air = "", song = "", message = ""
+    var needle = 0.5, needleGoal = 0.5, dragging = false, pressed = CGPoint.zero
+
+    private init() {
+        let fm = FileManager.default, demo = ProcessInfo.processInfo.environment["BOBINE_SUPPORT"].map { URL(fileURLWithPath: $0) }
+        support = demo ?? fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Bobine")
+        music = demo?.appendingPathComponent("Musique") ?? fm.urls(for: .musicDirectory, in: .userDomainMask)[0].appendingPathComponent("Bobine")
+        try? fm.createDirectory(at: support, withIntermediateDirectories: true)
+        output = Output(tape)
+        stars = load("favoris.json") ?? []; station = load("station.json")
+        if prefs.object(forKey: "volume") != nil { volume = min(1, max(0, prefs.double(forKey: "volume"))) }
+        if prefs.object(forKey: "recul") != nil { back = min(Tape.memory, max(5, prefs.double(forKey: "recul"))) }
+        shelf = min(max(0, prefs.integer(forKey: "genre")), Directory.genres.count - 1); land = min(max(0, prefs.integer(forKey: "pays")), Directory.countries.count - 1)
+        output.volume = Float(volume)
+        output.start(silent: ProcessInfo.processInfo.environment["BOBINE_MUTE"] != nil)
+        plug(); Device.watch { [weak self] in self?.plug() }
+        let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.watchRecording() }; RunLoop.main.add(t, forMode: .common); clock = t
+        find()
+    }
+    private func load<T: Decodable>(_ n: String) -> T? { (try? Data(contentsOf: support.appendingPathComponent(n))).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+    private func save<T: Encodable>(_ v: T, _ n: String) { try? JSONEncoder().encode(v).write(to: support.appendingPathComponent(n), options: .atomic) }
+
+    /// Un mot passe sur l'afficheur, à la place du morceau.
+    func say(_ s: String) { message = s; DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in if self?.message == s { self?.message = "" } } }
+
+    /// Les deux lignes de l'afficheur.
+    var lines: (String, String) {
+        guard let s = station else { return ("BOBINE", message.isEmpty ? "choisis une station sur le cadran" : message) }
+        if !message.isEmpty { return (s.short, message) }
+        if !on { return (s.short, "à l'arrêt") }
+        if !onAir { return (s.short, air) }
+        return (s.short, song.isEmpty ? (s.place.isEmpty ? "à l'antenne" : s.place) : song)
+    }
+
+    // MARK: sortie
+
+    @Published private(set) var devices: [Device] = []
+    @Published private(set) var device: Device?
+    @Published private(set) var wanted = UserDefaults.standard.string(forKey: "sortie") ?? ""
+    func choose(output uid: String) { wanted = uid; prefs.set(uid, forKey: "sortie"); plug() }
+    private func plug() {
+        devices = Device.all()
+        guard let d = devices.first(where: { $0.uid == wanted }) ?? Device.standard() ?? devices.first else { device = nil; say("aucune sortie audio"); return }
+        if d == device, output.running { return }
+        do { try output.use(d); device = d } catch { device = nil; say("la sortie \(d.name) ne démarre pas") }
+    }
+
+    // MARK: radio
+
+    func find() {
+        search += 1; let k = search, w = words.trimmingCharacters(in: .whitespaces)
+        starry = false; stations = []; current = nil; dialNote = "recherche des stations…"
+        Directory.radios(tag: w.isEmpty ? Directory.genres[shelf].1 : "", country: Directory.countries[land].1, text: w) { [weak self] l in DispatchQueue.main.async {
+            guard let self, k == self.search else { return }
+            self.dialNote = l == nil ? "annuaire injoignable · vérifie la connexion" : "aucune station pour ce choix"
+            self.show(l ?? [])
+        } }
+    }
+    private func show(_ l: [Station]) { stations = l; current = l.firstIndex { $0.id == station?.id }; if let c = current { needleGoal = Draw.spot(c, l.count) } }
+    func showStars() { search += 1; starry = true; dialNote = "aucun favori · ☆ garde la station écoutée"; show(Array(stars.prefix(Directory.page))) }
+    var starred: Bool { stars.contains { $0.id == station?.id } }
+    func star() { guard let s = station else { return }; if starred { stars.removeAll { $0.id == s.id } } else { stars.insert(s, at: 0) }; if starry { showStars() } }
+
+    func tune(_ i: Int) {
+        guard stations.indices.contains(i) else { return }
+        current = i; needleGoal = Draw.spot(i, stations.count); station = stations[i]; song = ""; retries = 0; play()
+    }
+    func play() {
+        guard let s = station, let u = URL(string: s.url) else { if !stations.isEmpty { tune(0) }; return }
+        ticket += 1; let k = ticket
+        stream?.stop(); tape.retune(); on = true; onAir = false; air = "accord…"
+        stream = RadioStream(u, tape: tape, report: { [weak self] st in DispatchQueue.main.async {
+            guard let self, k == self.ticket else { return }
+            switch st {
+            case .tuning: break
+            case .playing: self.onAir = true; self.retries = 0
+            case .ended: self.again("la station a coupé")
+            case .failed(let why): self.again(why)
+            }
+        } }, title: { [weak self] t in DispatchQueue.main.async { if let self, k == self.ticket { self.song = t } } })
+    }
+    /// Une radio qui lâche est rappelée quelques fois, de plus en plus tard.
+    private func again(_ why: String) {
+        onAir = false; air = why; retries += 1; let k = ticket
+        guard retries <= 5 else { hush(); say(why); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(retries) * 2) { [weak self] in if let self, k == self.ticket { self.play() } }
+    }
+    /// Arrête la radio ; la bande garde ses 2 minutes.
+    func hush() {
+        ticket += 1; stream?.stop(); stream = nil; tape.retune(); on = false; onAir = false; song = ""
+        if recorder != nil { record() }
+    }
+    func move(_ d: Int) { guard !stations.isEmpty else { return }; tune(((current ?? (d > 0 ? -1 : 0)) + d + stations.count) % stations.count) }
+    /// La grosse touche : lance la radio, puis coupe et rend le son.
+    func big() { if on { muted.toggle() } else { muted = false; retries = 0; play() } }
+
+    // MARK: enregistrer
+
+    static func fileName(_ station: String, _ song: String, _ d: Date) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH'h'mm'm'ss"
+        let bad = CharacterSet(charactersIn: "/:\\").union(.controlCharacters).union(.newlines)
+        let name = [station, song].filter { !$0.isEmpty }.map { String($0.components(separatedBy: bad).joined(separator: "-").prefix(60)).trimmingCharacters(in: .whitespaces) }.joined(separator: " - ")
+        return "\(f.string(from: d)) \(name).wav"
+    }
+    func record() {
+        if let r = recorder {
+            let s = Int(r.seconds.rounded()), ok = r.stop(); recorder = nil; last = r.url
+            if let a = awake { ProcessInfo.processInfo.endActivity(a); awake = nil }
+            say(ok ? String(format: "gardé %d:%02d dans Musique/Bobine", s / 60, s % 60) : "l'enregistrement n'est pas complet : disque plein ?")
+            return
+        }
+        guard tape.heard > 0.5 else { say("rien sur la bande : lance une station"); return }
+        do {
+            recorder = try Recorder(tape, back: back, to: music.appendingPathComponent(Store.fileName(station?.short ?? "radio", song, Date())))
+            awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Enregistrement")
+            message = ""
+            if !on { record() }                       // radio arrêtée : on garde seulement la mémoire
+        } catch { say("impossible d'enregistrer : \(error.localizedDescription)") }
+    }
+    /// Un WAV ne dépasse pas 4 Go : au bout de 3 heures, on ferme le fichier et on continue dans un autre.
+    private func watchRecording() {
+        guard let r = recorder, r.seconds > 3 * 3600 else { return }
+        let keep = back; record(); back = 5; record(); back = keep
+    }
+    func reveal() {
+        if let u = last, FileManager.default.fileExists(atPath: u.path) { NSWorkspace.shared.activateFileViewerSelecting([u]) }
+        else { try? FileManager.default.createDirectory(at: music, withIntermediateDirectories: true); NSWorkspace.shared.open(music) }
+    }
+    func quit() { if recorder != nil { record() }; stream?.stop(); output.stop() }
+
+    /// Vrai si la touche a servi.
+    func key(_ e: NSEvent) -> Bool {
+        if e.modifierFlags.intersection([.command, .control, .option]) != [] || NSApp.keyWindow?.firstResponder is NSText { return false }
+        switch e.keyCode {
+        case 49: if !e.isARepeat { big() }
+        case 15: if !e.isARepeat { record() }
+        case 123: move(-1)
+        case 124: move(1)
+        default: return false
+        }
+        return true
+    }
+}
