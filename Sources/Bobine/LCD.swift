@@ -67,7 +67,7 @@ final class LCD {
     static let topCount = 18, bottomCount = 30
 
     func draw(_ r: CGRect, _ s: Store) {
-        let now = ProcessInfo.processInfo.systemUptime, lit = s.on, rec = s.recorder
+        let now = ProcessInfo.processInfo.systemUptime, play = s.playing, lit = s.on || play != nil, rec = s.recorder
         NSGradient(colors: lit ? [Ink.c(0xF9A24E), Ink.c(0xEB7D22)] : [Ink.c(0x8F8A7C), Ink.c(0x7B7669)])?.draw(in: r, angle: 90)
         Draw.fill(Ink.c(0x000000, 0.22), CGRect(x: 0, y: 0, width: r.width, height: 3)); Draw.fill(Ink.c(0x000000, 0.10), CGRect(x: 0, y: 3, width: r.width, height: 3))
         let side: CGFloat = 176, left: CGFloat = 20, W = r.width - side - left - 14, (a, b) = s.lines
@@ -76,8 +76,8 @@ final class LCD {
         row(bottom.window(b, LCD.bottomCount, now), LCD.bottomCount, CGPoint(x: left, y: 77), p2 * 0.68, 25, p2)
         let x = r.width - side + 12
         Draw.fill(ink.withAlphaComponent(0.25), CGRect(x: x - 14, y: 14, width: 1, height: r.height - 28))
-        // Le compteur : la durée du fichier en cours, sinon ce que la bande a en mémoire.
-        let t = Int(rec?.seconds ?? s.tape.heard), long = t >= 3600
+        // Le compteur : la lecture, sinon la durée du fichier en cours, sinon ce que la bande a en mémoire.
+        let t = Int(play?.position ?? rec?.seconds ?? s.tape.heard), long = t >= 3600
         let digits = Array(long ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%2d:%02d", t / 60, t % 60)), pitch: CGFloat = long ? 21 : 29
         row(digits, digits.count, CGPoint(x: x, y: 36), long ? 14 : 19, 38, pitch)
         func tag(_ t: String, _ x: CGFloat, _ y: CGFloat, on: Bool) {
@@ -85,7 +85,7 @@ final class LCD {
             if on { Draw.fill(ink.withAlphaComponent(0.92), CGRect(x: x, y: y, width: z.width + 8, height: 14)) }
             q.draw(at: CGPoint(x: x + 4, y: y + 1.5))
         }
-        tag("MÉMOIRE", x, 13, on: rec == nil); tag("● ENREG.", x + 66, 13, on: rec != nil && now.truncatingRemainder(dividingBy: 1) < 0.7)
+        tag(play == nil ? "MÉMOIRE" : "LECTURE", x, 13, on: play != nil || rec == nil); tag("● ENREG.", x + 66, 13, on: rec != nil && now.truncatingRemainder(dividingBy: 1) < 0.7)
         tag("SON COUPÉ", x, 87, on: s.muted); tag("ANTENNE", x + 78, 87, on: s.onAir)
     }
 }

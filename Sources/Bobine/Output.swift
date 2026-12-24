@@ -28,7 +28,10 @@ final class Output {
     private let tape: Tape
     var volume: Float = 0.8, muted = false
     private(set) var peakL: Float = 0, peakR: Float = 0
-    private var gain: Float = 0
+    private var gain: Float = 0, active: Player?, wanted: Player?
+    private let swap = NSLock()
+    /// Ce qu'on écoute : une bande gardée, ou la radio si rien. La radio, elle, continue toujours vers la mémoire.
+    var player: Player? { get { swap.lock(); defer { swap.unlock() }; return wanted } set { swap.lock(); wanted = newValue; swap.unlock() } }
     private let ring = Ring(), av = AVAudioEngine()
     private var node: AVAudioSourceNode?, alive = true
     private(set) var misses = 0, pulled = 0
@@ -81,8 +84,12 @@ final class Output {
     /// Un bloc, comme il part vers la carte son.
     func step(_ l: Buf, _ r: Buf) {
         let n = Output.block; tape.pull(l, r, n)
+        // Un changement de source passe par un court silence : pas de claquement.
+        let next = player, change = next !== active
+        if change, gain < 0.001 { active = next }
+        active?.read(l, r, n)
         var a: Float = 0, b: Float = 0
-        let goal = muted ? 0 : volume * volume
+        let goal = muted || next !== active ? 0 : volume * volume
         for i in 0..<n {
             a = max(a, abs(l[i])); b = max(b, abs(r[i]))
             gain += (goal - gain) * 0.002; l[i] *= gain; r[i] *= gain

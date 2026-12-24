@@ -6,6 +6,7 @@ Un magnéto à bande qui joue les radios du monde. App macOS native (Swift, macO
 
 - **COUPER LE SON** : la grosse touche. La radio et la bande continuent de tourner.
 - **REC** : enregistre en remontant jusqu'à 2 minutes avant l'appui. Le repère orange de la bande règle ce recul.
+- **BANDES** : l'étagère des enregistrements. Réécouter sur le magnéto, exporter en WAV ou M4A, effacer (vers la corbeille), ou glisser une boîte vers une autre app.
 - **Afficheur** à segments : la station et le morceau défilent, le compteur donne la mémoire ou la durée enregistrée.
 
 | | |
@@ -13,6 +14,8 @@ Un magnéto à bande qui joue les radios du monde. App macOS native (Swift, macO
 | Espace | écouter, couper le son, le rendre |
 | R | enregistrer / arrêter et garder |
 | ← → | station d'avant, d'après |
+| B | ouvrir ou fermer l'étagère |
+| Échap | arrêter la lecture d'une bande |
 
 Les enregistrements vont dans `Musique/Bobine`, en WAV 24 bits. Le volume et la coupure n'y changent rien.
 

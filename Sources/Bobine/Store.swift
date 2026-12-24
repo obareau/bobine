@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 final class Store: ObservableObject {
     static let shared = Store()
@@ -15,7 +16,12 @@ final class Store: ObservableObject {
     @Published private(set) var on = false            // la radio est demandée
     @Published private(set) var onAir = false         // elle donne du son
     @Published private(set) var recorder: Recorder?
-    @Published private(set) var last: URL?
+    @Published private(set) var reels: [Reel] = []
+    @Published private(set) var playing: Player?
+    @Published private(set) var fresh: URL?           // la bande qu'on vient de garder
+    @Published var shelfOpen = false { didSet { prefs.set(shelfOpen, forKey: "etagere"); if shelfOpen { refresh() } } }
+    @Published private(set) var waves: [URL: [Float]] = [:]
+    private var wasMuted = false, listing = 0
     @Published private(set) var dialNote = "recherche…"
     @Published private(set) var starry = false
     @Published var muted = false { didSet { output.muted = muted } }
@@ -42,6 +48,7 @@ final class Store: ObservableObject {
         output.start(silent: ProcessInfo.processInfo.environment["BOBINE_MUTE"] != nil)
         plug(); Device.watch { [weak self] in self?.plug() }
         let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.watchRecording() }; RunLoop.main.add(t, forMode: .common); clock = t
+        shelfOpen = prefs.bool(forKey: "etagere"); refresh()
         find()
     }
     private func load<T: Decodable>(_ n: String) -> T? { (try? Data(contentsOf: support.appendingPathComponent(n))).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
@@ -52,6 +59,7 @@ final class Store: ObservableObject {
 
     /// Les deux lignes de l'afficheur.
     var lines: (String, String) {
+        if let p = playing { return (p.reel.station, message.isEmpty ? (p.reel.song.isEmpty ? "lecture" : p.reel.song) : message) }
         guard let s = station else { return ("BOBINE", message.isEmpty ? "choisis une station sur le cadran" : message) }
         if !message.isEmpty { return (s.short, message) }
         if !on { return (s.short, "à l'arrêt") }
@@ -90,7 +98,7 @@ final class Store: ObservableObject {
 
     func tune(_ i: Int) {
         guard stations.indices.contains(i) else { return }
-        current = i; needleGoal = Draw.spot(i, stations.count); station = stations[i]; song = ""; retries = 0; play()
+        stopReel(); current = i; needleGoal = Draw.spot(i, stations.count); station = stations[i]; song = ""; retries = 0; play()
     }
     func play() {
         guard let s = station, let u = URL(string: s.url) else { if !stations.isEmpty { tune(0) }; return }
@@ -119,7 +127,7 @@ final class Store: ObservableObject {
     }
     func move(_ d: Int) { guard !stations.isEmpty else { return }; tune(((current ?? (d > 0 ? -1 : 0)) + d + stations.count) % stations.count) }
     /// La grosse touche : lance la radio, puis coupe et rend le son.
-    func big() { if on { muted.toggle() } else { muted = false; retries = 0; play() } }
+    func big() { if on || playing != nil { muted.toggle() } else { muted = false; retries = 0; play() } }
 
     // MARK: enregistrer
 
@@ -131,9 +139,10 @@ final class Store: ObservableObject {
     }
     func record() {
         if let r = recorder {
-            let s = Int(r.seconds.rounded()), ok = r.stop(); recorder = nil; last = r.url
+            let s = Int(r.seconds), ok = r.stop(); recorder = nil; fresh = r.url; refresh()
+            if ok, !quitting { shelfOpen = true }
             if let a = awake { ProcessInfo.processInfo.endActivity(a); awake = nil }
-            say(ok ? String(format: "gardé %d:%02d dans Musique/Bobine", s / 60, s % 60) : "l'enregistrement n'est pas complet : disque plein ?")
+            say(ok ? String(format: "gardé %d:%02d sur l'étagère", s / 60, s % 60) : "l'enregistrement n'est pas complet : disque plein ?")
             return
         }
         guard tape.heard > 0.5 else { say("rien sur la bande : lance une station"); return }
@@ -149,11 +158,51 @@ final class Store: ObservableObject {
         guard let r = recorder, r.seconds > 3 * 3600 else { return }
         let keep = back; record(); back = 5; record(); back = keep
     }
-    func reveal() {
-        if let u = last, FileManager.default.fileExists(atPath: u.path) { NSWorkspace.shared.activateFileViewerSelecting([u]) }
-        else { try? FileManager.default.createDirectory(at: music, withIntermediateDirectories: true); NSWorkspace.shared.open(music) }
+
+    // MARK: étagère
+
+    func refresh() {
+        listing += 1; let k = listing, dir = music, busy = recorder?.url, known = Set(waves.keys)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let l = Reel.all(in: dir, except: busy)
+            DispatchQueue.main.async { if k == self.listing { self.reels = l } }
+            for r in l where !known.contains(r.url) { let w = Reel.wave(r.url); DispatchQueue.main.async { self.waves[r.url] = w } }
+        }
     }
-    func quit() { if recorder != nil { record() }; stream?.stop(); output.stop() }
+    func playReel(_ r: Reel) {
+        if playing?.reel.url == r.url { stopReel(); return }
+        do {
+            let p = try Player(r); p.ended = { [weak self, weak p] in if let self, let p, self.playing === p { self.stopReel() } }
+            if playing == nil { wasMuted = muted }
+            muted = false; playing = p; output.player = p; message = ""
+        } catch { say("cette bande ne se lit pas"); refresh() }
+    }
+    /// Rend la main à la radio, dans l'état où elle était.
+    func stopReel() { guard playing != nil else { return }; playing = nil; output.player = nil; if on { muted = wasMuted || muted } else { muted = false } }
+    func trash(_ r: Reel) {
+        if playing?.reel.url == r.url { stopReel() }
+        do { try FileManager.default.trashItem(at: r.url, resultingItemURL: nil); reels.removeAll { $0.url == r.url }; waves[r.url] = nil; say("mis à la corbeille") } catch { say("impossible d'effacer : \(error.localizedDescription)"); refresh() }
+    }
+    func export(_ r: Reel, _ kind: Reel.Kind) {
+        let p = NSSavePanel(); p.title = "Exporter la bande"; p.prompt = "Exporter"; p.message = kind == .wav ? "WAV 24 bits, copie exacte" : "M4A, environ dix fois plus léger"
+        p.allowedContentTypes = [kind == .wav ? .wav : .mpeg4Audio]; p.canCreateDirectories = true
+        p.nameFieldStringValue = r.url.deletingPathExtension().lastPathComponent + "." + kind.rawValue
+        p.directoryURL = prefs.string(forKey: "dossierExport").map { URL(fileURLWithPath: $0) } ?? FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
+        guard p.runModal() == .OK, let u = p.url else { return }
+        guard u.standardizedFileURL != r.url.standardizedFileURL else { say("choisis un autre endroit que l'étagère"); return }
+        prefs.set(u.deletingLastPathComponent().path, forKey: "dossierExport"); say("export en cours")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let e = Result { try Reel.export(r.url, to: u, kind) }
+            DispatchQueue.main.async {
+                switch e { case .success: self.say("exporté : \(u.lastPathComponent)"); self.refresh(); case .failure(let x): self.say("export impossible : \(x.localizedDescription)") }
+            }
+        }
+    }
+    func reveal() {
+        try? FileManager.default.createDirectory(at: music, withIntermediateDirectories: true); NSWorkspace.shared.open(music)
+    }
+    private var quitting = false
+    func quit() { quitting = true; if recorder != nil { record() }; stream?.stop(); output.stop() }
 
     /// Vrai si la touche a servi.
     func key(_ e: NSEvent) -> Bool {
@@ -161,6 +210,8 @@ final class Store: ObservableObject {
         switch e.keyCode {
         case 49: if !e.isARepeat { big() }
         case 15: if !e.isARepeat { record() }
+        case 11: shelfOpen.toggle()
+        case 53: guard playing != nil else { return false }; stopReel()
         case 123: move(-1)
         case 124: move(1)
         default: return false

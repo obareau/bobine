@@ -35,6 +35,26 @@ enum SelfTest {
         check("changer de station garde la bande", tape.position >= before && tape.heard == 120 && tape.trace().cuts.count == 1)
         let fresh = Tape(), e = dir.appendingPathComponent("c.wav"); check("bande vide : rien de gardé", (try? Recorder(fresh, back: 120, to: e))?.stop() == false)
 
+        // Une bande gardée : lue, rejouée au même échantillon, exportée.
+        let kept = Reel.all(in: dir, except: v), one = kept.first { $0.url.lastPathComponent == "a.wav" }
+        check("l'étagère liste les bandes, sauf celle en cours et les vides", kept.count == 1 && abs((one?.seconds ?? 0) - Double(s.count) / SR) < 0.001)
+        if let one, let pl = try? Player(one) {
+            var got: [Float] = []; for _ in 0..<100 { pl.read(a, b, 512); got += (0..<512).map { a[$0] } }
+            pl.seek(60); pl.read(a, b, 512)
+            check("relecture exacte, et saut à 1:00 exact", got == Array(s[0..<51200]) && (0..<512).allSatisfy { a[$0] == s[60 * 48000 + $0] } && abs(pl.position - 60.0107) < 0.001)
+            let before = tape.position; out.muted = false; out.player = pl; listen(1)
+            check("pendant la lecture, la radio remplit toujours la mémoire", tape.position - before == Int(SR) / 512 * 512)
+            pl.seek(one.seconds - 0.02); var ended = false; pl.ended = { ended = true }; listen(0.5); RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            check("la fin de la bande est annoncée", ended); out.player = nil
+            let w2 = dir.appendingPathComponent("copie.wav"), m4 = dir.appendingPathComponent("copie.m4a")
+            try? Reel.export(one.url, to: w2, .wav); try? Reel.export(one.url, to: m4, .m4a)
+            check("export WAV identique", (try? Data(contentsOf: w2)) == (try? Data(contentsOf: one.url)))
+            let secs = (try? AVAudioFile(forReading: m4)).map { Double($0.length) / SR } ?? 0
+            check("export M4A complet (\(secs) s)", abs(secs - one.seconds) < 0.1)
+            check("onde lue", Reel.wave(one.url).count == Reel.bins && Reel.wave(one.url).contains { $0 > 0.5 })
+        } else { check("bande lisible", false) }
+        let pz = Reel.parse("2026-12-24 20h04m36 Ambient Pill - Gimu - Weather"), pn = Reel.parse("mon morceau")
+        check("nom relu : station, morceau, date", pz.0 != nil && pz.1 == "Ambient Pill" && pz.2 == "Gimu - Weather" && pn.0 == nil && pn.1 == "mon morceau")
         check("accents retirés", String(Segments.clean("Élan — Où ça ?")) == "ELAN - OU CA ?")
         check("autres écritures transcrites", !Segments.clean("Радио Маяк").allSatisfy { $0 == " " } && Segments.clean("Радио").count == 5)
         let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ012346789"), m = letters.map { Segments.masks[$0]! }

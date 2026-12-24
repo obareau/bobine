@@ -4,8 +4,12 @@ func minutes(_ s: Double) -> String { String(format: "%d:%02d", Int(s) / 60, Int
 
 struct ContentView: View {
     @ObservedObject var store: Store
-    static let size = CGSize(width: 880, height: 752)
+    static let size = CGSize(width: 880, height: 752), shelf: CGFloat = 356
     var body: some View {
+        HStack(spacing: 0) { machine; if store.shelfOpen { ShelfView(store: store).frame(width: ContentView.shelf) } }
+            .frame(height: ContentView.size.height).background(Theme.bg).preferredColorScheme(.dark).ignoresSafeArea()
+    }
+    private var machine: some View {
         VStack(spacing: 10) {
             top
             deck
@@ -16,7 +20,7 @@ struct ContentView: View {
             dial
         }
         .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 12)
-        .frame(width: ContentView.size.width, height: ContentView.size.height).background(Theme.bg).preferredColorScheme(.dark).ignoresSafeArea()
+        .frame(width: ContentView.size.width, height: ContentView.size.height)
     }
 
     private var top: some View {
@@ -32,7 +36,9 @@ struct ContentView: View {
     private var deck: some View {
         ZStack(alignment: .top) {
             Live(fps: 18, paint: { Deck.draw($0, store) }, mouse: { _, p, s in
-                guard store.recorder == nil, p.y > s.height - 90 else { return }
+                guard p.y > s.height - 90 else { return }
+                if let q = store.playing { let b = Deck.strip(s); q.seek(q.reel.seconds * Double(max(0, min(1, (p.x - b.minX) / b.width)))); return }
+                guard store.recorder == nil else { return }
                 store.back = Deck.seconds(p.x, s)
             })
             VStack(spacing: 14) {
@@ -55,18 +61,19 @@ struct ContentView: View {
         .help("Le repère orange dit d'où partira l'enregistrement : glisse-le pour remonter moins loin.")
     }
 
+    private var live: Bool { store.on || store.playing != nil }
     private var keys: some View {
         HStack(spacing: 10) {
             Button("◀◀") { store.move(-1) }.buttonStyle(BigKey(width: 70)).help("Station d'avant (←)")
             Button { store.big() } label: {
                 VStack(spacing: 3) {
-                    Text(!store.on ? "▶  ÉCOUTER" : store.muted ? "SON COUPÉ" : "COUPER LE SON").font(Theme.mono(24, .bold))
-                    Text(!store.on ? "espace" : store.muted ? "la bande tourne · espace pour rendre le son" : "espace").font(Theme.mono(9)).opacity(0.7)
+                    Text(!live ? "▶  ÉCOUTER" : store.muted ? "SON COUPÉ" : "COUPER LE SON").font(Theme.mono(24, .bold))
+                    Text(!live ? "espace" : store.muted ? "la bande tourne · espace pour rendre le son" : "espace").font(Theme.mono(9)).opacity(0.7)
                 }
-            }.buttonStyle(BigKey(lit: store.on && store.muted, pale: true, width: 390)).help("Coupe le son tout de suite. La bande continue de tourner.")
+            }.buttonStyle(BigKey(lit: live && store.muted, pale: true, width: 390)).help("Coupe le son tout de suite. La bande continue de tourner.")
             RecKey(store: store)
             Button("▶▶") { store.move(1) }.buttonStyle(BigKey(width: 70)).help("Station d'après (→)")
-            Button("VOIR") { store.reveal() }.buttonStyle(BigKey(width: 82)).help("Montre le dernier enregistrement dans le Finder")
+            Button("BANDES") { store.shelfOpen.toggle() }.buttonStyle(BigKey(lit: store.shelfOpen, width: 82)).help("L'étagère : tes enregistrements, à réécouter, exporter ou effacer (B)")
         }.frame(height: 72)
     }
 
