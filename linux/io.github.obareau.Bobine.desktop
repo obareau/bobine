@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Bobine
+GenericName=Magnéto à radios
+Comment=Un magnéto à bande qui joue les radios du monde
+Comment[en]=A tape recorder that plays the world's radios
+Exec=bobine
+Icon=io.github.obareau.Bobine
+Terminal=false
+Categories=AudioVideo;Audio;Player;Recorder;
+Keywords=radio;enregistrer;magnétophone;SomaFM;record;
+StartupWMClass=io.github.obareau.Bobine

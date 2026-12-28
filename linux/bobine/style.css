@@ -1,0 +1,49 @@
+/* Charte Robōtariis : #0A0A0A, #F2F2F2, un seul accent #F97316. */
+* { font-family: "Menlo", "DejaVu Sans Mono", monospace; font-size: 11px; }
+window, .machine, .etagere, .etagere viewport, .etagere scrolledwindow { background: #0A0A0A; color: #F2F2F2; }
+headerbar { background: #0A0A0A; border: none; box-shadow: none; min-height: 36px; padding: 0 8px 0 14px; color: #F2F2F2; }
+headerbar .marque { font-size: 18px; font-weight: bold; color: #F2F2F2; }
+headerbar button.titlebutton { background: none; border: none; box-shadow: none; color: #F2F2F2; min-width: 24px; min-height: 24px; padding: 0; }
+headerbar button.titlebutton:hover { background: #2A2725; }
+decoration { border-radius: 6px 6px 0 0; }
+.discret { color: rgba(242,242,242,.55); font-size: 10px; }
+.titre { font-size: 14px; font-weight: bold; }
+.gras { font-size: 12px; font-weight: bold; }
+
+button.cap { min-height: 24px; min-width: 0; padding: 0 8px; margin: 0 0 3px; border: none; border-radius: 4px; outline-offset: -3px; outline-color: #F97316;
+  background: #2A2725; color: #F2F2F2; text-shadow: none; box-shadow: inset 0 1px rgba(255,255,255,.16), 0 3px #3A3735; transition: none; }
+button.cap label { font-size: 10px; font-weight: bold; color: inherit; }
+button.cap:hover { background: #35312E; }
+button.cap:active, button.cap.lit { margin: 2px 0 1px; box-shadow: 0 1px #3A3735; }
+button.cap.lit { background: #F97316; color: #0A0A0A; box-shadow: 0 1px #7A380B; }
+button.cap:disabled { opacity: .4; }
+
+button.big { min-height: 62px; min-width: 0; padding: 0; margin: 0 0 8px; border: none; border-radius: 6px; outline-offset: -4px; outline-color: #F97316;
+  background: linear-gradient(#35312E, #24211F); color: #F2F2F2; text-shadow: none; box-shadow: inset 0 1.5px rgba(255,255,255,.25), 0 7px #100F0E; transition: none; }
+button.big label { font-size: 16px; font-weight: bold; color: inherit; }
+button.big label.gros { font-size: 24px; }
+button.big label.rec { font-size: 22px; }
+button.big label.petit { font-size: 9px; font-weight: normal; opacity: .7; }
+button.big:active, button.big.lit { margin: 5px 0 3px; box-shadow: 0 2px #100F0E; }
+button.big.pale { background: linear-gradient(#F4F0E8, #CFCABF); color: #0A0A0A; box-shadow: inset 0 1.5px rgba(255,255,255,.25), 0 7px #7C776D; }
+button.big.pale:active { box-shadow: 0 2px #7C776D; }
+button.big.lit { background: linear-gradient(#F97316, #E0620C); color: #0A0A0A; box-shadow: 0 2px #7A380B; }
+
+entry { min-height: 24px; padding: 0 8px; margin: 0 0 3px; background: #000; color: #F2F2F2; border: 1px solid #484848; border-radius: 4px; box-shadow: none; caret-color: #F97316; }
+entry:focus { border-color: #F97316; }
+.potard { font-size: 8px; font-weight: bold; color: rgba(242,242,242,.55); }
+.valeur { font-size: 9px; font-weight: bold; }
+
+popover, popover.background { background: #161412; border: 1px solid #2E2E2E; border-radius: 6px; padding: 0; }
+popover scrolledwindow, popover viewport { background: transparent; }
+popover button { background: none; border: none; box-shadow: none; border-radius: 0; padding: 5px 10px; min-height: 0; color: #F2F2F2; text-shadow: none; outline-color: #F97316; }
+popover button:hover, popover button:focus { background: #2A2725; }
+menu { background: #161412; border: 1px solid #2E2E2E; } menu menuitem { color: #F2F2F2; padding: 5px 10px; } menu menuitem:hover { background: #2A2725; }
+tooltip, tooltip.background { background: #161412; border: 1px solid #2E2E2E; } tooltip label { color: #F2F2F2; }
+
+.boite { background: #E8E4DC; border: 1px solid #2E2E2E; border-radius: 5px; padding: 1px; color: #0A0A0A; }
+.boite.active { border: 2px solid #F97316; padding: 0; }
+.boite label { color: #0A0A0A; }
+.boite .petit { font-size: 9px; opacity: .7; } .boite .morceau { font-size: 10px; opacity: .85; } .boite .sans { opacity: .5; }
+.touches { background: #161412; border-radius: 0 0 4px 4px; padding: 8px 10px 7px; }
+.touches button.cap label { color: #F2F2F2; } .touches button.cap.lit label { color: #0A0A0A; }
